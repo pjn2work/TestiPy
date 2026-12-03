@@ -70,11 +70,12 @@ This documentation provides an overview of TestiPy, a Python tool designed for t
 
       * **echo:** shows test execution on stdout, and errors in stderr
       * **excel:** creates an Excel file with test execution summary and test execution details
+      * **html:** test results will be saved on report.html file
       * **log:** shows test execution on .log file, with the same name as the project_name, errors are shown in stderr
       * **portalio:** ReportPortalIO Web REST DB and reporter:
       * **slack:** tests results are sent to Slack channel
       * **web:** tests results can be seen in realtime on a browser. use **-r-web-port PORT** to specify other than 9204
-      * **xml:** test results will be saved on report.xml file
+      * **junit:** test results will be saved on report.xml file (JUnit XML format)
 
 
 # 2.3. Run:
@@ -85,7 +86,7 @@ This documentation provides an overview of TestiPy, a Python tool designed for t
     *   `-rf`: Results Folder (e.g., `-rf /path/to/results/`), where test results will be stored.
     *   `-tf`: Tests Folder (e.g., `-tf /path/to/tests/`), the directory containing test scripts.
     *   `-r` or `-reporter`: Add a reporter (e.g., `-r echo -r log -r web`).
-        *   Available reporters include: `echo`, `excel`, `log`, `portalio`, `slack`, `web`, `xml`.
+        *   Available reporters include: `echo`, `excel`, `html`, `junit`, `log`, `portalio`, `slack`, `web`.
     *   `-repeat`: Number of times to repeat the test execution (e.g., `-repeat 3`).
     *   `-st`: Suite Threads (1 to 8), controls the number of suites that can run in parallel (e.g., `-st 4`).
 

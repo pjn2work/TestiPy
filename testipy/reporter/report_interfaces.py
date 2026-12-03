@@ -163,7 +163,7 @@ class ReportManagerAddons:
 
     @staticmethod
     def is_port_open(port: int) -> bool:
-        return HL.close_http_port(port)
+        return HL.is_port_open(port)
 
     @staticmethod
     def get_last_message_received() -> Dict:

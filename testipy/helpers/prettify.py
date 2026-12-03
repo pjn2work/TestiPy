@@ -3,18 +3,17 @@ import json
 
 
 def format_duration(seconds: float) -> str:
-    if seconds < 1:
+    if round(seconds * 1000, 1) < 1000:
         return f"{seconds*1000:.1f}ms"
-    if seconds < 60:
+    if round(seconds, 3) < 60:
         return f"{seconds:.3f}sec"
 
-    secs = seconds % 60
-    minutes = int(seconds // 60) % 60
-    if seconds < 3600:
-        return f"{minutes:02d}:{secs:02.0f}min"
+    hours, rest = divmod(int(round(seconds)), 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours == 0:
+        return f"{minutes:02d}:{secs:02d}min"
 
-    hours = int(seconds // 3600)
-    return f"{hours}:{minutes:02d}:{secs:02.0f}hrs"
+    return f"{hours}:{minutes:02d}:{secs:02d}hrs"
 
 
 def prettify(json_obj, as_yaml: bool = False, indent: int = 3) -> str:

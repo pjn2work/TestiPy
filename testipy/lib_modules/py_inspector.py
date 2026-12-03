@@ -51,9 +51,10 @@ def get_class_from_file_with_prefix(full_path_filename: str, class_prefix: str) 
 # returns obj, the default value of a parameter on the method definition
 def get_method_parameter_default_value(method_obj, param_name, your_default_value=None):
     try:
-        return dict(inspect.signature(method_obj).parameters)[param_name].default
-    except:
+        default = inspect.signature(method_obj).parameters[param_name].default
+    except (KeyError, TypeError, ValueError):
         return your_default_value
+    return your_default_value if default is inspect.Parameter.empty else default
 
 
 # returns dict with default kwargs of a method

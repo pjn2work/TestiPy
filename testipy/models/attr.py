@@ -49,11 +49,11 @@ class TestMethodAttr:
             level=self.level,
             features=self.features,
             test_number=self.test_number,
-            tags = self.tags,
+            tags=set(self.tags),
 
-            depends=self.depends,
-            on_success=self.on_success,
-            on_failure=self.on_failure
+            depends=set(self.depends),
+            on_success=set(self.on_success),
+            on_failure=set(self.on_failure)
         )
         _new_attr.method_id = self.method_id
 
@@ -132,16 +132,15 @@ class SuiteAttr:
             filename=self.filename,
             suite_name=self.suite_name,
             suite_obj=self.suite_obj,
-            suite_kwargs=self.suite_kwargs,
+            suite_kwargs=dict(self.suite_kwargs),
 
-            test_method_attr_list=self.test_method_attr_list,
             ncycles=self.ncycles,
 
             name=self.name,
             comment=self.comment,
             prio=self.prio,
             level=self.level,
-            tags=self.tags,
+            tags=set(self.tags),
             features=self.features,
             test_number=self.test_number
         )
@@ -166,9 +165,9 @@ class PackageAttr:
             suite_attr_list: List[SuiteAttr] = None,
             ncycles: int = 1
     ):
-        self.__counter += 1
+        PackageAttr.__counter += 1
         self.package_name: str = package_name
-        self.package_id: int = self.__counter
+        self.package_id: int = PackageAttr.__counter
 
         self.suite_attr_list: List[SuiteAttr] = suite_attr_list or []
         self.ncycles: int = ncycles
@@ -192,7 +191,6 @@ class PackageAttr:
     def duplicate(self, clone_children: bool = True):
         _new_attr = PackageAttr(
             package_name=self.package_name,
-            suite_attr_list=self.suite_attr_list,
             ncycles=self.ncycles
         )
         _new_attr.package_id = self.package_id
