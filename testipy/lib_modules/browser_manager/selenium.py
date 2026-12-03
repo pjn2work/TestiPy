@@ -15,6 +15,8 @@ SAFE_BROWSER = {
     "option_arguments": ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--incognito", "disable-cache"]
 }
 
+_exec_logger = get_exec_logger()
+
 
 def is_chrome(browser_name):
     return browser_name == "chrome"

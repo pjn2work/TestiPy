@@ -199,6 +199,16 @@ class ReportManager(ReportBase, ReportManagerAddons):
 
     @synchronized
     def end_test(self, current_test: TestDetails, state: str = enums_data.STATE_PASSED, reason_of_state="", exc_value: BaseException = None):
+        if current_test.test_state:
+            # ending a test twice is a bug in the test code: fail loudly, before any counter is touched.
+            # The error reaches the test method, so the run counts it as a failure.
+            msg = f"end_test({state}, {reason_of_state!r}) called for {current_test}, which already ended with {current_test.test_state}"
+            _exec_logger.error(msg)
+            # record it on the test, so reporters that show steps and logs (junit, log, echo, web, ...) show it too
+            self.test_step(current_test, state, reason_of_state=reason_of_state, description="end_test called again", exc_value=exc_value)
+            self.test_info(current_test, msg, "ERROR")
+            raise ValueError(msg)
+
         super().end_test(current_test, state, reason_of_state, exc_value)
         for reporter_name, reporter in self._reporters_list.items():
             try:

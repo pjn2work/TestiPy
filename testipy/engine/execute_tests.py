@@ -96,6 +96,10 @@ class Executer:
 
                 rm.end_package(pd)
 
+                # an exception raised in a suite thread stays in its future; re-raise it as the sequential run would
+                for task in tasks:
+                    task.result()
+
     def _execute_sequential(self, rm: ReportManager, selected_tests: List[PackageAttr], dryrun_mode=True, debug_code=False, onlyonce=False):
         ep = ExecutionProgress(_get_total_runs_of_selected_methods(selected_tests))
 

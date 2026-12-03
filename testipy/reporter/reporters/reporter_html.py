@@ -3,6 +3,7 @@ from typing import List, Dict, TYPE_CHECKING
 import os
 import base64
 import html
+import json
 
 from testipy import get_exec_logger
 from testipy.configs import enums_data
@@ -52,13 +53,11 @@ class ReporterHtml(ReportInterface):
         f_css = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "templates", "webreport.css"
         )
-        with open(self.filename, "w") as f:
-            with open(f_css) as css:
+        with open(self.filename, "w", encoding="utf-8") as f:
+            with open(f_css, encoding="utf-8") as css:
                 f.write(
                     HTML_HEADER.format(
-                        title=self.sa.environment_name
-                        + "-"
-                        + self.sa.foldername_runtime,
+                        title=_esc(self.sa.environment_name + "-" + self.sa.foldername_runtime),
                         js_expand_test_log=_js_expand_test_log,
                         rm_params=_add_rm_params(self.sa),
                         dashboard=_get_dashboard(),
@@ -86,11 +85,11 @@ class ReporterHtml(ReportInterface):
         document.getElementById('total_perc').textContent = '{total_perc:.2%}';
         document.getElementById('total_duration').textContent = '{format_duration(self.rm.pm.get_duration())}';
 
-        document.getElementById('summary').innerHTML = "{_get_div_summary(self.rm)}";
+        document.getElementById('summary').innerHTML = {json.dumps(_get_div_summary(self.rm))};
         expand_summary();
     }});"""
 
-        with open(self.filename, "a") as f:
+        with open(self.filename, "a", encoding="utf-8") as f:
             f.write(HTML_FOOTER.format(tear_down_js=_tear_down_js))
 
     def start_package(self, pd: PackageDetails):
@@ -130,8 +129,8 @@ class ReporterHtml(ReportInterface):
         end_reason: str = "",
         exc_value: BaseException = None,
     ):
-        package_name = current_test.suite.package.get_name()
-        suite_name = current_test.suite.get_name()
+        package_name = _esc(current_test.suite.package.get_name())
+        suite_name = _esc(current_test.suite.get_name())
 
         test_method_id = current_test.get_method_id()
         test_id = current_test.get_test_id()
@@ -142,7 +141,7 @@ class ReporterHtml(ReportInterface):
 
         sc = STATUS_TO_CLASS.get(ending_state)
 
-        with open(self.filename, "a") as f:
+        with open(self.filename, "a", encoding="utf-8") as f:
             f.write(f"""
                 <tr>
                     <td class='{sc}'>{test_method_id}</td>
@@ -151,7 +150,7 @@ class ReporterHtml(ReportInterface):
                     <td class='{sc}'>{test_name}</td>
                     <td class='{sc}'>{test_id}</td>
                     <td class='{sc}'>{test_usecase}</td>
-                    <td class='{sc}'>{ending_state}</td>
+                    <td class='{sc}'>{_esc(ending_state)}</td>
                     <td class='{sc}'>{format_duration(test_duration)}</td>
                     <td class='{sc}'>{end_reason}</td>
                 </tr><tr class='collapse'>
@@ -178,7 +177,7 @@ def _ensure_folder(folder_name: str):
             os.makedirs(folder_name, exist_ok=True)
             _exec_logger.info(f"Created folder {folder_name}")
     except:
-        _exec_logger.critical(f"Could not create folder {folder_name}", "ERROR")
+        _exec_logger.critical(f"Could not create folder {folder_name}")
 
 
 def _add_rm_params(sa: StartArguments) -> str:
@@ -195,8 +194,8 @@ def _add_rm_params(sa: StartArguments) -> str:
     for k, v in sa.as_dict().items():
         tbody += f"""
             <tr>
-                <td class='label'>{k}</td>
-                <td class='label_value'>{v}</td>
+                <td class='label'>{_esc(k)}</td>
+                <td class='label_value'>{_esc(v)}</td>
             </tr>"""
     return text.format(tbody=tbody)
 
@@ -285,18 +284,22 @@ def _add_selected_tests(selected_tests: List[PackageAttr]) -> str:
                 tbody += f"""
             <tr>
                 <td class='method_ended'>{tma.method_id}</td>
-                <td class='method_ended'>{pat.package_name}</td>
+                <td class='method_ended'>{_esc(pat.package_name)}</td>
                 <td class='method_ended'>{sat.prio}</td>
-                <td class='method_ended'>{sat.suite_name}</td>
+                <td class='method_ended'>{_esc(sat.suite_name)}</td>
                 <td class='method_ended'>{tma.prio}</td>
-                <td class='method_ended'>{tma.name}</td>
+                <td class='method_ended'>{_esc(tma.name)}</td>
                 <td class='method_ended'>{tma.level}</td>
-                <td class='method_ended'>{' '.join(tma.tags)}</td>
-                <td class='method_ended'>{tma.features}</td>
-                <td class='method_ended'>{tma.test_number}</td>
-                <td class='method_ended'>{tma.comment}</td>
+                <td class='method_ended'>{_esc(' '.join(tma.tags))}</td>
+                <td class='method_ended'>{_esc(tma.features)}</td>
+                <td class='method_ended'>{_esc(tma.test_number)}</td>
+                <td class='method_ended'>{_esc(tma.comment)}</td>
             </tr>"""
     return text.format(tbody=tbody)
+
+
+def _esc(text) -> str:
+    return html.escape(str(text))
 
 
 def escaped_text(text):
@@ -306,7 +309,7 @@ def escaped_text(text):
 def get_image_from_attachment(attachment: Dict) -> str:
     if isinstance(attachment, dict) and attachment.get("mime", "").startswith("image/"):
         img_b64 = base64.b64encode(attachment["data"]).decode("utf-8")
-        return f"<div> <p>{attachment['name']}</p> <img src='data:{attachment['mime']};base64,{img_b64}'/> </div>"
+        return f"<div> <p>{_esc(attachment['name'])}</p> <img src='data:{_esc(attachment['mime'])};base64,{img_b64}'/> </div>"
     return ""
 
 
@@ -322,8 +325,8 @@ def _format_info(current_test: TestDetails, ending_state: str, end_reason: str):
     str_res = "<h2>Test Attributes:</h2>"
     str_res += f"<p>{escaped_text(prettify(test_attr, as_yaml=True))}</p><HR>"
     str_res += f"{escaped_text(current_test.get_full_name(with_cycle_number=True))}<br>"
-    str_res += escaped_text("    Status: ") + f"<strong>{ending_state}</strong><br>"
-    str_res += escaped_text("End reason: ") + f"{end_reason}<br>"
+    str_res += escaped_text("    Status: ") + f"<strong>{_esc(ending_state)}</strong><br>"
+    str_res += escaped_text("End reason: ") + f"{end_reason}<br>"  # escaped by end_test
     str_res += escaped_text("   Started: ") + f"{current_test.get_counters().get_begin_time()}<br>"
     str_res += escaped_text("     Ended: ") + f"{current_test.get_counters().get_end_time()}<br>"
     str_res += escaped_text("      Took: ") + f"{format_duration(current_test.get_duration())}"
@@ -333,7 +336,7 @@ def _format_info(current_test: TestDetails, ending_state: str, end_reason: str):
         if not true_html:
             info = escaped_text(info)
         data = f"<p>{info}</p>{get_image_from_attachment(attachment)}"
-        str_res += f"<hr><strong>{current_time} {level}</strong><br>{data}"
+        str_res += f"<hr><strong>{current_time} {_esc(level)}</strong><br>{data}"
 
     # add test steps
     tc = current_test.get_test_step_counters()
@@ -374,7 +377,7 @@ def _get_div_summary(rm: ReportManager) -> str:
         total_perc = (f"{total_passed[0] / total[0] if total[0] else 0:.2%}", "label")
         duration = (format_duration(row["Duration"]), "label")
 
-        name = (row[_obj], _class)
+        name = (_esc(row[_obj]), _class)
 
         data = [_obj, name, total_passed, total_skipped, total_failed, total_failed_bug, total, total_perc, duration]
         results.append(data)

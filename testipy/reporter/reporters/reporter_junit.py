@@ -1,7 +1,8 @@
 from __future__ import annotations
 from typing import List, TYPE_CHECKING
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 import os
+import re
 
 from testipy import get_exec_logger
 from testipy.configs import enums_data
@@ -32,7 +33,7 @@ class ReporterJUnitXML(ReportInterface):
         self.fpn = os.path.join(rm.get_results_folder_runtime(), "report.xml")
 
         # try to create empty file
-        with open(self.fpn, "w"):
+        with open(self.fpn, "w", encoding="utf-8"):
             pass
 
     def save_file(self, current_test: TestDetails, data, filename: str):
@@ -45,7 +46,7 @@ class ReporterJUnitXML(ReportInterface):
         pass
 
     def _teardown_(self, end_state: str):
-        with open(self.fpn, "w") as xml_file:
+        with open(self.fpn, "w", encoding="utf-8") as xml_file:
             xml_file.write(HEADER)
             self._generate_tag_testsuites(xml_file)
 
@@ -119,7 +120,7 @@ class ReporterJUnitXML(ReportInterface):
         time = "{:.3f}".format(self.rm.pm.get_duration())
 
         # Log XML tag
-        xml_file.write(f"<testsuites {id=} {name=} {tests=} {failures=} {time=}>\n".replace("'", '"'))
+        xml_file.write(f"<testsuites {_xml_attrs(id=id, name=name, tests=tests, failures=failures, time=time)}>\n")
         self._generate_tag_testsuite(xml_file)
         xml_file.write("</testsuites>")
 
@@ -144,7 +145,7 @@ class ReporterJUnitXML(ReportInterface):
                 time = "{:.3f}".format(sd.get_duration())
 
                 # Log XML tag
-                xml_file.write(f" <testsuite {id=} {name=} {tests=} {failures=} {time=}>\n".replace("'", '"'))
+                xml_file.write(f" <testsuite {_xml_attrs(id=id, name=name, tests=tests, failures=failures, time=time)}>\n")
                 self._generate_tag_testcase(xml_file, sd, id)
                 xml_file.write(" </testsuite>\n")
 
@@ -205,17 +206,34 @@ class ReporterJUnitXML(ReportInterface):
                 category = file = method = code = "-"
                 line = 0
 
-            xml_file.write(f"Category: {escape(category)}\n")
-            xml_file.write(f" Message: {escape(reason_of_state)}\n")
-            xml_file.write(f"    File: {escape(file)}\n")
+            xml_file.write(f"Category: {_xml_text(category)}\n")
+            xml_file.write(f" Message: {_xml_text(reason_of_state)}\n")
+            xml_file.write(f"    File: {_xml_text(file)}\n")
             xml_file.write(f"    Line: {line}\n")
-            xml_file.write(f"  Method: {escape(method)}\n")
-            xml_file.write(f"    Code: {escape(code)}\n")
+            xml_file.write(f"  Method: {_xml_text(method)}\n")
+            xml_file.write(f"    Code: {_xml_text(code)}\n")
 
             xml_file.write("   </failure>\n")
 
 
+# ANSI escape sequences (e.g. colour codes such as "\x1b[31m"), removed whole so no "[31m" is left behind
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+# characters XML 1.0 does not allow, even escaped (other control characters)
+_XML_ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _xml_safe(text) -> str:
+    return _XML_ILLEGAL.sub("", _ANSI_ESCAPE.sub("", str(text)))
+
+
+def _xml_attrs(**attrs) -> str:
+    # quoteattr escapes &, <, > and picks/escapes the surrounding quotes
+    return " ".join(f"{k}={quoteattr(_xml_safe(v))}" for k, v in attrs.items())
+
+
+def _xml_text(text) -> str:
+    return escape("-" if text is None else _xml_safe(text))
+
+
 def string_fixer(text):
-    if not isinstance(text, str):
-        text = str(text)
-    return escape(text.replace('"', "'").replace("\n", " | "))
+    return escape(_xml_safe(text).replace('"', "'").replace("\n", " | "))

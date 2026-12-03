@@ -42,16 +42,17 @@ def assert_same_len(expected_len, received_len, where: str = "response"):
 
 
 def assert_expected_type(received, expected_type, where: str = "response"):
-    if not isinstance(expected_type, list):
-        expected_type = [expected_type]
+    # copy, so the caller's list is never changed
+    expected_type = list(expected_type) if isinstance(expected_type, (list, tuple)) else [expected_type]
 
-    if received is None and None not in expected_type:
-        raise UnexpectedTypeError(f"'Null' not allowed in {where}, only {expected_type}")
-    else:
+    if received is None:
         if None in expected_type:
-            expected_type.remove(None)
-        if not isinstance(received, tuple(expected_type)):
-            raise UnexpectedTypeError(f"Expected {where} to be a {expected_type}, not {type(received)}")
+            return
+        raise UnexpectedTypeError(f"'Null' not allowed in {where}, only {expected_type}")
+
+    allowed_types = tuple(t for t in expected_type if t is not None)
+    if not isinstance(received, allowed_types):
+        raise UnexpectedTypeError(f"Expected {where} to be a {expected_type}, not {type(received)}")
 
 
 def assert_expected_value(expected, received, where: str = "response"):

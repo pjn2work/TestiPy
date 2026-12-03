@@ -213,51 +213,68 @@ def filter_tests_by_storyboard(storyboard_json_files: List[str], all_tests: List
         storyboard: Dict[str, Dict] = load_config(sb_json_file)
 
         for sb_package in storyboard["package_list"]:
-            # get cloned package dict, based on package_of_storyboard, from all tests
-            current_package_attr: PackageAttr = get_package_by_name(all_tests, sb_package["package_name"])
+            # find the discovered package, then clone it (empty) to hold only what the storyboard selects
+            orig_package_attr: PackageAttr = get_package_by_name(all_tests, sb_package["package_name"])
+            if not orig_package_attr:
+                _exec_logger.warning(f"Storyboard {sb_json_file}: package '{sb_package['package_name']}' not found among the selected tests")
+                continue
 
-            if current_package_attr:
-                current_package_attr = current_package_attr.duplicate(clone_children=False)
+            current_package_attr = orig_package_attr.duplicate(clone_children=False)
+
+            # override package attributes from storyboard, such as ncycles
+            if "ncycles" in sb_package:
+                current_package_attr.ncycles = sb_package["ncycles"]
+
+            # (original suite, storyboard entry) pairs: the named suites, or every suite of the package when
+            # none are named. Unnamed ones are taken directly, not looked up by name, because two suites can
+            # share a name (same class name in two files of one package).
+            if sb_package.get("suite_list"):
+                suite_pairs = [(orig_package_attr.get_suite_by_name(sb_suite["suite_name"]), sb_suite) for sb_suite in sb_package["suite_list"]]
+            else:
+                suite_pairs = [(suite, {"suite_name": suite.suite_name}) for suite in orig_package_attr.suite_attr_list]
+
+            for orig_suite_attr, sb_suite in suite_pairs:
+                if not orig_suite_attr:
+                    _exec_logger.warning(f"Storyboard {sb_json_file}: suite '{sb_suite['suite_name']}' not found in package '{orig_package_attr.package_name}'")
+                    continue
+
+                current_suite_attr = orig_suite_attr.duplicate(current_package_attr, clone_children=False)
+
+                # override suite attributes from storyboard, such as ncycles
+                if "ncycles" in sb_suite:
+                    current_suite_attr.ncycles = sb_suite["ncycles"]
+
+                # add suite kwargs for suite __init__()
+                current_suite_attr.suite_kwargs = cm.dict_without_keys(sb_suite, ["suite_name", "test_list", "ncycles"])
+
+                # same for tests: the named ones, or every test of the suite taken directly (a test's @NAME can
+                # equal another test's method name, so a lookup by name could pick the wrong one)
+                if sb_suite.get("test_list"):
+                    test_pairs = [(orig_suite_attr.get_test_method_by_name(sb_test["test_name"]), sb_test) for sb_test in sb_suite["test_list"]]
+                else:
+                    test_pairs = [(test_method_attr, {"test_name": test_method_attr.method_name}) for test_method_attr in orig_suite_attr.test_method_attr_list]
+
+                for orig_method_attr, sb_test in test_pairs:
+                    if not orig_method_attr:
+                        _exec_logger.warning(f"Storyboard {sb_json_file}: test '{sb_test['test_name']}' not found in suite '{orig_suite_attr.suite_name}'")
+                        continue
+
+                    current_method_attr = orig_method_attr.duplicate(current_suite_attr)
+
+                    # override test attributes from storyboard, such as ncycles and param
+                    if "ncycles" in sb_test:
+                        current_method_attr.ncycles = sb_test["ncycles"]
+                    if "param" in sb_test:
+                        current_method_attr.param = sb_test["param"]
+
+                # a suite where no storyboard test matched would run nothing; leave it out
+                if not current_suite_attr.test_method_attr_list:
+                    current_package_attr.suite_attr_list.remove(current_suite_attr)
+
+            # only keep packages where something matched, so a storyboard that matches nothing
+            # ends with "Found no tests" instead of an empty, passing run
+            if current_package_attr.suite_attr_list:
                 selected_tests.append(current_package_attr)
-
-                # add storyboard package attributes, override values such as ncycle
-                for k, v in sb_package.items():
-                    if k == "ncycles":
-                        current_package_attr.ncycles = v
-
-                # add all suites from package if none specified on storyboard
-                if not sb_package.get("suite_list"):
-                    sb_package["suite_list"] = [{"suite_name": suite.suite_name} for suite in current_package_attr.suite_attr_list]
-
-                for sb_suite in sb_package["suite_list"]:
-                    # get cloned suite dict, based on suite_of_storyboard, from all_tests->current_package
-                    current_suite_attr: SuiteAttr = current_package_attr.get_suite_by_name(sb_suite["suite_name"])
-                    if current_suite_attr:
-                        current_suite_attr = current_suite_attr.duplicate(current_package_attr, clone_children=False)
-
-                        # add storyboard suite attributes, override values such as ncycle
-                        for k, v in sb_suite.items():
-                            if k == "ncycles":
-                                current_suite_attr.ncycles = v
-
-                        # add suite kwargs for suite __init__()
-                        current_suite_attr.suite_kwargs = cm.dict_without_keys(sb_suite, ["suite_name", "test_list", "ncycles"])
-
-                        # add all tests from suite if none specified on storyboard
-                        if not sb_suite.get("test_list"):
-                            sb_suite["test_list"] = [{"test_name": test_method["method_name"]} for test_method in current_suite_attr.test_method_attr_list]
-
-                        # filter tests based on storyboard
-                        for sb_test in sb_suite["test_list"]:
-                            current_method_attr: TestMethodAttr = current_suite_attr.get_test_method_by_name(sb_test["test_name"])
-                            if current_method_attr:
-                                current_method_attr = current_method_attr.duplicate(current_suite_attr)
-                                # add storyboard test attributes, override values such as ncycle and param
-                                for k, v in sb_test.items():
-                                    if k  == "ncycles":
-                                        current_method_attr.ncycles = v
-                                    elif  k== "param":
-                                        current_method_attr.param = v
 
     selected_tests = mark_packages_suites_methods_ids(selected_tests)
 

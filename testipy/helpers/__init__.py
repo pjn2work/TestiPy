@@ -5,7 +5,7 @@ import inspect
 import json
 import yaml
 
-from typing import Union, Dict, Tuple
+from typing import Union, Dict, List, Tuple
 
 from testipy.helpers.errors import get_traceback_str, get_traceback_tabulate, get_traceback_list
 from testipy.helpers.timer import Timer
@@ -81,8 +81,13 @@ def left_update_dict(d1: Dict, d2: Dict) -> Dict:
     return res
 
 
-def exec_cmd(cmd: str, timeout: int = 2, change_to_path: str = "") -> Tuple[int, str, str]:
-    """ returns (int, str, str), with (exitcode, stdout, stderr) """
+def exec_cmd(cmd: Union[str, List[str]], timeout: int = 2, change_to_path: str = "") -> Tuple[int, str, str]:
+    """ returns (int, str, str), with (exitcode, stdout, stderr)
+
+    cmd runs without a shell, so pass a program and its arguments as a list, e.g. ["ls", "-la"].
+    A string is handled differently per OS: on Linux/macOS it is run as one program with no arguments
+    (it is not split on spaces), while on Windows it is parsed as a full command line.
+    """
     try:
         if change_to_path:
             cwd = os.getcwd()

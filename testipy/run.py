@@ -97,15 +97,16 @@ class Runner:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.report_manager._teardown_(None)
+        try:
+            self.report_manager._teardown_(None)
+        finally:
+            # export the overall results, even if a reporter's teardown raised
+            f = os.path.join(self.sa.full_path_results_folder_runtime, "results.yaml")
+            self.report_manager.pm.state_counter.export_summary_to_file(f)
 
         if exc_val and self.sa.debug_testipy:
             _exec_logger.error(prettify(get_traceback_list(exc_val)))
             raise exc_val
-
-        # export the overall results
-        f = os.path.join(self.sa.full_path_results_folder_runtime, "results.yaml")
-        self.report_manager.pm.state_counter.export_summary_to_file(f)
 
         return self
 
@@ -120,6 +121,11 @@ def save_stats(folder: str, prof):
 
     filename = os.path.join(folder or os.path.dirname(__file__), default_config.execution_prof_filename)
     stats.dump_stats(filename=filename)
+
+
+# The exit code is the number of FAIL tests, capped at 125: the OS keeps only 8 bits (256 failures would
+# exit 0), and shells give 126+ special meanings (130 is CTRL+C). The exact count is in results.yaml.
+MAX_EXIT_CODE = 125
 
 
 def run_testipy(args=None) -> int:
@@ -139,13 +145,13 @@ def run_testipy(args=None) -> int:
                 else:
                     fails = runner.run()
 
-            exec_logger.log_info(f"exitcode={fails} | Results at {sa.full_path_results_folder_runtime}")
+            exec_logger.log_info(f"failed={fails} exitcode={min(fails, MAX_EXIT_CODE)} | Results at {sa.full_path_results_folder_runtime}")
     except Exception as ex:
         print(ex, file=sys.stderr)
         # remove comment for debug purpose
         raise ex
 
-    return fails
+    return min(fails, MAX_EXIT_CODE)
 
 
 if __name__ == "__main__":

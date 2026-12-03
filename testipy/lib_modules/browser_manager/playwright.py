@@ -44,6 +44,7 @@ class PlaywrightController:
         }
         self.page: Page = None
         self.tabs: dict[str, Page] = dict()
+        self._opening_own_tab = False  # set while new_tab() opens a page, so the "page" handler ignores it
 
     def set_default_webdriver(self, default_browser_settings: dict):
         assert isinstance(default_browser_settings, dict)
@@ -189,14 +190,32 @@ class PlaywrightController:
             return self.new_tab(url, tab_name="__home__")
         self.page.goto(url, timeout=timeout*1000)
 
-        def handle_new_page(page):
-            tab_name = page.title()
-            self.tabs[tab_name] = page
-            self.switch_tab(tab_name)
-            page.wait_for_load_state()
-        self.get_context_in_use().on("page", handle_new_page)
+        context = self.get_context_in_use()
+        if not getattr(context, "_testipy_page_handler", False):
+            context.on("page", self._handle_new_page)
+            context._testipy_page_handler = True
 
         return self
+
+    def _handle_new_page(self, page):
+        # pages opened by new_tab() are registered there under the name the caller chose
+        if self._opening_own_tab or any(p is page for p in self.tabs.values()):
+            return
+
+        # a popup's title is only known once it loads; until then it is usually ""
+        try:
+            page.wait_for_load_state()
+        except Exception as ex:
+            _exec_logger.debug(f"{self.name} - new page did not finish loading: {ex}")
+
+        base_name = page.title() or "popup"
+        tab_name, n = base_name, 2
+        while tab_name in self.tabs:
+            tab_name = f"{base_name} ({n})"
+            n += 1
+
+        self.tabs[tab_name] = page
+        self.switch_tab(tab_name)
 
     def find_elements(self, selector: str) -> Locator:
         page = self.page
@@ -242,20 +261,31 @@ class PlaywrightController:
         if tab_name in self.tabs:
             self.page = self.tabs[tab_name]
             if self.page is None or self.page.is_closed():
-                self.page = self.tabs[tab_name] = self.get_context_in_use().new_page()
+                self.page = self.tabs[tab_name] = self._new_own_page()
         else:
-            self.page = self.get_context_in_use().new_page()
+            self.page = self._new_own_page()
             self.tabs[tab_name] = self.page
 
         self.goto(url)
 
         return self
 
+    def _new_own_page(self) -> Page:
+        context = self.get_context_in_use()
+        self._opening_own_tab = True
+        try:
+            return context.new_page()
+        finally:
+            self._opening_own_tab = False
+
     def switch_tab(self, tab_name: str = "new_tab"):
         if tab_name in self.tabs:
             self.page = self.tabs[tab_name]
+        elif "__home__" in self.tabs:
+            self.page = self.tabs["__home__"]
         else:
-            self.switch_tab("__home__")
+            # no __home__ tab (the first page was opened with new_tab): use the most recent tab, if any
+            self.page = next(reversed(self.tabs.values()), None)
 
         return self
 
@@ -312,10 +342,9 @@ class PlaywrightController:
     # assure that the element (with text) is not being displayed on the page
     def page_doesnt_has_element(self, selector: str, text: str = None) -> bool:
         try:
-            self.page_has_element(selector, text, timeout=1)
-        except:
+            return not self.page_has_element(selector, text, timeout=1)
+        except Exception:
             return True
-        return False
 
     def set_input_file(self, selector: str, filename: str, timeout: float = None, **trash):
         self.get_element(selector, timeout=timeout).set_input_files(files=filename)

@@ -73,13 +73,13 @@ class ReporterSlack(ReportInterface):
         pass
 
     def end_package(self, pd: PackageDetails):
-        self._send_message(text=f":file_folder: Package {pd.get_name()} {self.rm.pm.state_counter}")
+        self._send_message(text=f":file_folder: Package {pd.get_name()} {pd.state_counter}")
 
     def start_suite(self, sd: SuiteDetails):
         pass
 
     def end_suite(self, sd: SuiteDetails):
-        self._send_message(text=f":scroll: Suite {sd.get_name()} {self.rm.pm.state_counter}")
+        self._send_message(text=f":scroll: Suite {sd.get_name()} {sd.state_counter}")
 
     def start_test(self, current_test: TestDetails):
         pass

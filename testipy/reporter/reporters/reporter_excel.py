@@ -42,7 +42,7 @@ class ReporterExcel(ReportInterface):
                 os.makedirs(folder_name, exist_ok=True)
                 _exec_logger.info(f"Created folder {folder_name}")
         except:
-            _exec_logger.critical(f"Could not create folder {folder_name}", "ERROR")
+            _exec_logger.critical(f"Could not create folder {folder_name}")
 
     def _create_summarys(self, df):
         # write summarys
